@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ParseResponse } from "@/lib/api-types";
 import { api, errorMessage } from "@/lib/client/api";
 import { draftFromExtracted, type Draft, emptyDraft } from "./draft";
+import { MAX_PDF_BYTES, pdfTooLargeMessage } from "@/lib/limits";
 
 interface Props {
   onDraft: (draft: Draft) => void;
@@ -34,6 +35,10 @@ export function InputStep({ onDraft, onAuthError }: Props) {
     if (!f) return;
     if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
       setError("Choose a PDF file, or paste the schedule as text.");
+      return;
+    }
+    if (f.size > MAX_PDF_BYTES) {
+      setError(pdfTooLargeMessage());
       return;
     }
     setError(null);

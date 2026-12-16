@@ -1,7 +1,8 @@
 import type { ParseResponse } from "@/lib/api-types";
 import { calendarContext } from "@/lib/context";
 import { HttpError, route } from "@/lib/http";
-import { extractSyllabus, MAX_PDF_BYTES, MAX_TEXT_CHARS } from "@/lib/syllabus/extract";
+import { MAX_PDF_BYTES, pdfTooLargeMessage } from "@/lib/limits";
+import { extractSyllabus, MAX_TEXT_CHARS } from "@/lib/syllabus/extract";
 import { dateKeyOf, isDateKey } from "@/lib/time";
 
 // Reading a long PDF with Claude can take a while.
@@ -27,7 +28,7 @@ export const POST = route(async (request: Request) => {
   let pdf: { data: Buffer; name: string } | undefined;
 
   if (file instanceof File && file.size > 0) {
-    if (file.size > MAX_PDF_BYTES) throw new HttpError(413, "too_large", "That PDF is over 20 MB. Try pasting the schedule text instead.");
+    if (file.size > MAX_PDF_BYTES) throw new HttpError(413, "too_large", pdfTooLargeMessage());
     const data = Buffer.from(await file.arrayBuffer());
     if (data.subarray(0, 5).toString("latin1") !== "%PDF-") throw new HttpError(400, "invalid", "That file is not a PDF.");
     pdf = { data, name: file.name || "syllabus.pdf" };

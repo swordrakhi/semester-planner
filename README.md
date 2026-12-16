@@ -71,6 +71,14 @@ There is no database. Google Calendar is the store.
 
 `fixtures/sample-syllabus.txt` is a realistic syllabus to try the import with (paste it on the Import page).
 
-## Deploying (optional)
+## Deploying to Vercel
 
-On Vercel or similar, set the same environment variables plus `APP_URL=https://your-domain`, set `ANTHROPIC_API_KEY`, and add `https://your-domain/api/auth/callback` as an authorized redirect URI on the OAuth client.
+1. Import this repository in Vercel, or run `vercel deploy --prod` from this folder.
+2. Set these environment variables on the Vercel project:
+   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: the same values as `.env.local`.
+   - `SESSION_SECRET`: a new random value of 32 or more characters.
+   - `ANTHROPIC_API_KEY`: a key from the Claude Console. The `ant auth login` sign-in only works on your own machine.
+   - `APP_URL` is optional. On Vercel it defaults to the project's production domain.
+3. In Google Cloud, open the OAuth client and add `https://<your-domain>/api/auth/callback` as an authorized redirect URI.
+
+Deployed builds accept syllabus PDFs up to 4 MB, because Vercel rejects larger requests. For a bigger file, paste the schedule text instead.

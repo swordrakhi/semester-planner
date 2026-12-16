@@ -6,7 +6,6 @@ import { applyClassTimeToExams } from "./classTime";
 import { type ExtractedSyllabus, ExtractedSyllabusSchema } from "./schema";
 
 export const SYLLABUS_MODEL = "claude-opus-5-5";
-export const MAX_PDF_BYTES = 20 * 1024 * 1024;
 export const MAX_TEXT_CHARS = 200_000;
 
 const SYSTEM_PROMPT = `You read college course syllabi and extract the schedule so it can be added to a student's Google Calendar.
