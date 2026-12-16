@@ -7,6 +7,7 @@ import { useSession } from "./SessionProvider";
 const NAV = [
   { href: "/", label: "Dashboard" },
   { href: "/calendar", label: "Calendar" },
+  { href: "/tutoring", label: "Tutoring" },
   { href: "/import", label: "Import syllabus" },
   { href: "/settings", label: "Settings" },
 ];

@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { appUrl, createOAuthClient, GOOGLE_SCOPES, googleConfig } from "@/lib/google/auth";
+import { appUrl, CALENDAR_SCOPE, createOAuthClient, googleConfig } from "@/lib/google/auth";
 import { calendarApi, fetchUserTimeZone } from "@/lib/google/calendar";
 import { getSession } from "@/lib/session";
 
-const home = (error?: string) => NextResponse.redirect(new URL(error ? `/?error=${error}` : "/", appUrl()));
+const home = (error?: string, path = "/") => NextResponse.redirect(new URL(error ? `/?error=${error}` : path, appUrl()));
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -20,8 +20,8 @@ export async function GET(request: NextRequest) {
     if (!tokens.access_token) return home("login_failed");
 
     // With granular consent, people can untick the calendar permission.
-    const calendarScope = GOOGLE_SCOPES[GOOGLE_SCOPES.length - 1];
-    if (tokens.scope && !tokens.scope.split(" ").includes(calendarScope)) return home("calendar_scope_missing");
+    const scopes = tokens.scope ? tokens.scope.split(" ") : [];
+    if (tokens.scope && !scopes.includes(CALENDAR_SCOPE)) return home("calendar_scope_missing");
 
     let user = { email: "", name: "", picture: undefined as string | undefined };
     if (tokens.id_token) {
@@ -40,10 +40,15 @@ export async function GET(request: NextRequest) {
     };
     session.user = user;
     session.timeZone = timeZone;
+    session.scopes = scopes;
     session.calendarId = undefined;
+    session.tutoringCalendarId = undefined;
+    session.rosterId = undefined;
     session.oauthState = undefined;
+    const returnTo = session.returnTo;
+    session.returnTo = undefined;
     await session.save();
-    return home();
+    return home(undefined, returnTo ?? "/");
   } catch (error) {
     console.error("OAuth callback failed", error);
     return home("login_failed");

@@ -1,7 +1,7 @@
 // Pure "Panic Mode" / Workload Radar computation. Runs in the browser so the
 // dashboard's course filters apply instantly.
 import { addDays, type DateKey, dateKeyOf, diffDays, mondayOf, zonedInstant } from "@/lib/time";
-import { type AppEvent, type DeadlineKind, isDeadlineKind } from "@/lib/types";
+import { type AppEvent, type DeadlineKind, isDeadlineKind, type StudyPrefs } from "@/lib/types";
 
 export type PanicLevel = "calm" | "busy" | "panic";
 
@@ -17,10 +17,22 @@ export interface RadarItem {
   allDay: boolean;
 }
 
+export interface RadarSession {
+  id: string;
+  /** Student name. */
+  title: string;
+  colorId: string | null;
+  start: number;
+  day: DateKey;
+}
+
 export interface RadarDay {
   day: DateKey;
+  /** Deadlines due that day. */
   count: number;
   majors: number;
+  /** Tutoring sessions that day (0 when tutoring is off the radar). */
+  tutoring: number;
 }
 
 export interface RadarWeek {
@@ -37,6 +49,10 @@ export interface Radar {
   level: PanicLevel;
   dueNext7: RadarItem[];
   majorsNext7: number;
+  /** Tutoring sessions still to come in the next 7 days (empty when tutoring is off the radar). */
+  tutoringNext7: RadarSession[];
+  /** Deadlines plus weighted tutoring: what the level is judged on. */
+  load: number;
   days: RadarDay[];
   byCourse: { course: string; colorId: string | null; count: number }[];
   weeks: RadarWeek[];
@@ -44,8 +60,10 @@ export interface Radar {
 }
 
 export const MAJOR_KINDS: readonly DeadlineKind[] = ["exam", "project"];
-export const PANIC_DEADLINES = 6;
 const MAX_WEEKS = 26;
+
+/** The settings the radar reads. */
+export type RadarOptions = Pick<StudyPrefs, "heavyThreshold" | "busyAt" | "panicAt" | "tutoringOnRadar" | "tutoringWeight">;
 
 export function isMajor(kind: DeadlineKind): boolean {
   return MAJOR_KINDS.includes(kind);
@@ -76,30 +94,45 @@ export function toRadarItems(events: AppEvent[], timeZone: string): RadarItem[] 
   return items.sort((a, b) => a.due - b.due);
 }
 
-export function panicLevel(count: number, majors: number, heavyThreshold: number): PanicLevel {
-  if (count >= PANIC_DEADLINES || majors >= heavyThreshold) return "panic";
-  if (count <= 2 && majors === 0) return "calm";
+/** Panic at `panicAt` workload or `heavyThreshold` exams/projects; busy from `busyAt` or any exam/project; calm below. */
+export function panicLevel(load: number, majors: number, opts: Pick<RadarOptions, "busyAt" | "panicAt" | "heavyThreshold">): PanicLevel {
+  if (load >= opts.panicAt || majors >= opts.heavyThreshold) return "panic";
+  if (load < opts.busyAt && majors === 0) return "calm";
   return "busy";
 }
 
-export function computeRadar(
-  events: AppEvent[],
-  now: number,
-  timeZone: string,
-  heavyThreshold: number,
-): Radar {
+/** Tutoring sessions in the next 7 local days that haven't ended yet. */
+export function toRadarSessions(events: AppEvent[], now: number, timeZone: string): RadarSession[] {
+  const today = dateKeyOf(now, timeZone);
+  const lastDay = addDays(today, 6);
+  return events
+    .filter((e) => e.kind === "tutoring" && !e.allDay && Date.parse(e.end) > now)
+    .map((e) => ({ id: e.id, title: e.course || e.title, colorId: e.colorId, start: Date.parse(e.start), day: dateKeyOf(Date.parse(e.start), timeZone) }))
+    .filter((s) => s.day >= today && s.day <= lastDay)
+    .sort((a, b) => a.start - b.start);
+}
+
+export function computeRadar(events: AppEvent[], now: number, timeZone: string, opts: RadarOptions): Radar {
   const items = toRadarItems(events, timeZone);
   const today = dateKeyOf(now, timeZone);
   const lastDay = addDays(today, 6);
+  const { heavyThreshold } = opts;
 
   // Next 7 local days, today included; items already past are not "due".
   const dueNext7 = items.filter((i) => i.due >= now && i.day >= today && i.day <= lastDay);
   const majorsNext7 = dueNext7.filter((i) => isMajor(i.kind)).length;
+  const tutoringNext7 = opts.tutoringOnRadar ? toRadarSessions(events, now, timeZone) : [];
+  const load = dueNext7.length + opts.tutoringWeight * tutoringNext7.length;
 
   const days: RadarDay[] = Array.from({ length: 7 }, (_, n) => {
     const day = addDays(today, n);
     const onDay = dueNext7.filter((i) => i.day === day);
-    return { day, count: onDay.length, majors: onDay.filter((i) => isMajor(i.kind)).length };
+    return {
+      day,
+      count: onDay.length,
+      majors: onDay.filter((i) => isMajor(i.kind)).length,
+      tutoring: tutoringNext7.filter((s) => s.day === day).length,
+    };
   });
 
   const courseCounts = new Map<string, { course: string; colorId: string | null; count: number }>();
@@ -138,9 +171,11 @@ export function computeRadar(
   }
 
   return {
-    level: panicLevel(dueNext7.length, majorsNext7, heavyThreshold),
+    level: panicLevel(load, majorsNext7, opts),
     dueNext7,
     majorsNext7,
+    tutoringNext7,
+    load,
     days,
     byCourse,
     weeks,

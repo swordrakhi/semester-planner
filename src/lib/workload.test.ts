@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AppEvent, EventKind } from "@/lib/types";
-import { computeRadar, panicLevel } from "./workload";
+import { type AppEvent, DEFAULT_PREFS, type EventKind } from "@/lib/types";
+import { computeRadar, panicLevel, type RadarOptions } from "./workload";
 
 const NY = "America/New_York";
 
@@ -26,15 +26,25 @@ function ev(kind: EventKind, start: string, end: string, extra: Partial<AppEvent
 
 // Wednesday 2027-02-10, 10:00 EST.
 const NOW = Date.parse("2027-02-10T15:00:00Z");
+const OPTS: RadarOptions = DEFAULT_PREFS;
 
 describe("panicLevel", () => {
   it("classifies load", () => {
-    expect(panicLevel(0, 0, 3)).toBe("calm");
-    expect(panicLevel(2, 0, 3)).toBe("calm");
-    expect(panicLevel(1, 1, 3)).toBe("busy");
-    expect(panicLevel(5, 2, 3)).toBe("busy");
-    expect(panicLevel(6, 0, 3)).toBe("panic");
-    expect(panicLevel(3, 3, 3)).toBe("panic");
+    const t = { busyAt: 3, panicAt: 6, heavyThreshold: 3 };
+    expect(panicLevel(0, 0, t)).toBe("calm");
+    expect(panicLevel(2.5, 0, t)).toBe("calm");
+    expect(panicLevel(3, 0, t)).toBe("busy");
+    expect(panicLevel(1, 1, t)).toBe("busy");
+    expect(panicLevel(5, 2, t)).toBe("busy");
+    expect(panicLevel(6, 0, t)).toBe("panic");
+    expect(panicLevel(3, 3, t)).toBe("panic");
+  });
+
+  it("follows custom thresholds", () => {
+    const relaxed = { busyAt: 5, panicAt: 10, heavyThreshold: 4 };
+    expect(panicLevel(4, 0, relaxed)).toBe("calm");
+    expect(panicLevel(9, 3, relaxed)).toBe("busy");
+    expect(panicLevel(10, 0, relaxed)).toBe("panic");
   });
 });
 
@@ -54,7 +64,7 @@ describe("computeRadar", () => {
     ev("homework", "2027-03-08", "2027-03-09"), // Monday: next week
   ];
 
-  const radar = computeRadar(events, NOW, NY, 3);
+  const radar = computeRadar(events, NOW, NY, OPTS);
 
   it("counts deadlines due in the next 7 days, excluding classes, study blocks and past items", () => {
     expect(radar.dueNext7.map((i) => i.kind)).toEqual(["homework", "exam", "project"]);
@@ -94,12 +104,50 @@ describe("computeRadar", () => {
 
   it("returns panic for a crowded week", () => {
     const crowded = Array.from({ length: 6 }, (_, i) => ev("homework", `2027-02-1${i + 1}`, `2027-02-1${i + 2}`));
-    expect(computeRadar(crowded, NOW, NY, 3).level).toBe("panic");
+    expect(computeRadar(crowded, NOW, NY, OPTS).level).toBe("panic");
   });
 
   it("handles no events", () => {
-    const empty = computeRadar([], NOW, NY, 3);
+    const empty = computeRadar([], NOW, NY, OPTS);
     expect(empty.level).toBe("calm");
     expect(empty.weeks).toEqual([]);
+  });
+});
+
+describe("tutoring on the radar", () => {
+  const tutor = (start: string, end: string, course = "Student A") => ev("tutoring", start, end, { course, colorId: "5" });
+  const events = [
+    tutor("2027-02-10T08:00:00-05:00", "2027-02-10T09:00:00-05:00"), // earlier today: over
+    tutor("2027-02-10T20:00:00-05:00", "2027-02-10T21:00:00-05:00"), // tonight
+    tutor("2027-02-11T21:00:00-05:00", "2027-02-11T22:00:00-05:00", "Student B"),
+    tutor("2027-02-14T20:00:00-05:00", "2027-02-14T21:00:00-05:00"),
+    tutor("2027-02-17T20:00:00-05:00", "2027-02-17T21:00:00-05:00"), // day 8: outside
+    ev("homework", "2027-02-11", "2027-02-12"),
+    ev("homework", "2027-02-12", "2027-02-13"),
+  ];
+
+  it("counts upcoming sessions per day and adds them to the load at their weight", () => {
+    const radar = computeRadar(events, NOW, NY, OPTS);
+    expect(radar.tutoringNext7.map((s) => s.title)).toEqual(["Student A", "Student B", "Student A"]);
+    expect(radar.days.map((d) => d.tutoring)).toEqual([1, 1, 0, 0, 1, 0, 0]);
+    expect(radar.dueNext7).toHaveLength(2);
+    expect(radar.load).toBe(3.5);
+    expect(radar.level).toBe("busy");
+    expect(radar.byCourse.map((c) => c.course)).toEqual(["CS 101"]);
+  });
+
+  it("can show sessions without counting them, or leave them off", () => {
+    const shown = computeRadar(events, NOW, NY, { ...OPTS, tutoringWeight: 0 });
+    expect(shown.tutoringNext7).toHaveLength(3);
+    expect(shown.load).toBe(2);
+    expect(shown.level).toBe("calm");
+    const off = computeRadar(events, NOW, NY, { ...OPTS, tutoringOnRadar: false, tutoringWeight: 2 });
+    expect(off.tutoringNext7).toEqual([]);
+    expect(off.days.every((d) => d.tutoring === 0)).toBe(true);
+    expect(off.load).toBe(2);
+  });
+
+  it("can push the week into panic mode", () => {
+    expect(computeRadar(events, NOW, NY, { ...OPTS, tutoringWeight: 2 }).level).toBe("panic");
   });
 });

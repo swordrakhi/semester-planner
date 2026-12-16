@@ -3,13 +3,12 @@ import { OAuth2Client } from "google-auth-library";
 import type { Session } from "@/lib/session";
 import { HttpError } from "@/lib/http";
 
-export const GOOGLE_SCOPES = [
-  "openid",
-  "email",
-  "profile",
-  // Needed to create the "Classes" calendar, write events, and query free/busy.
-  "https://www.googleapis.com/auth/calendar",
-];
+// Needed to create the app's calendars, write events, and query free/busy.
+export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar";
+// Asked for only when tutoring is turned on: the roster sheet and student trackers.
+export const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+
+export const GOOGLE_SCOPES = ["openid", "email", "profile", CALENDAR_SCOPE];
 
 export interface GoogleConfig {
   clientId: string;

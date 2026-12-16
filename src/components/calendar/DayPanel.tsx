@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { Placed } from "@/lib/calendarGrid";
 import { eventTimeLabel, formatDay, plural, safeLink } from "@/lib/client/format";
@@ -34,8 +35,16 @@ export function DayPanel({ day, today, now, items, timeZone, selectedEventId, ti
   const full = formatDay(day, { weekday: "long", month: "long", day: "numeric" });
   const due = items.filter((p) => isDeadlineKind(p.event.kind)).length;
   const classes = items.filter((p) => eventGroup(p.event.kind) === "classes").length;
-  const study = items.length - due - classes;
-  const summary = [due && `${due} due`, classes && plural(classes, "class", "classes"), study && plural(study, "study block")].filter(Boolean).join(" · ");
+  const tutoring = items.filter((p) => p.event.kind === "tutoring").length;
+  const study = items.length - due - classes - tutoring;
+  const summary = [
+    due && `${due} due`,
+    classes && plural(classes, "class", "classes"),
+    study && plural(study, "study block"),
+    tutoring && plural(tutoring, "tutoring session"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <section className="card p-5" aria-labelledby="day-panel-title">
@@ -53,6 +62,11 @@ export function DayPanel({ day, today, now, items, timeZone, selectedEventId, ti
             const selected = e.id === selectedEventId;
             const link = safeLink(e.htmlLink);
             const canPlan = isDeadlineKind(e.kind) && triggerKinds.includes(e.kind) && dueInstant(e, timeZone) > now;
+            const logHref =
+              e.kind === "tutoring" && e.student && !e.logged && Date.parse(e.end) <= now
+                ? `/tutoring/log?student=${e.student}&event=${encodeURIComponent(e.id)}`
+                : null;
+            const rescheduleHref = e.kind === "tutoring" && e.student && !e.logged ? `/tutoring?reschedule=${encodeURIComponent(e.id)}` : null;
             const detail =
               e.kind === "study" && e.studyFor
                 ? `Prep for ${titles.get(e.studyFor) ?? "an upcoming deadline"}`
@@ -74,12 +88,22 @@ export function DayPanel({ day, today, now, items, timeZone, selectedEventId, ti
                     <span className="block truncate text-xs text-ink-2">{detail}</span>
                   </span>
                 </button>
-                {(canPlan || link) && (
+                {(canPlan || link || logHref || rescheduleHref) && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5 pl-[1.15rem]">
                     {canPlan && (
                       <button type="button" className="btn btn-secondary btn-sm" disabled={planning !== null} onClick={() => onPlan(e)}>
                         {planning === e.id ? "Planning…" : planned.has(e.id) ? "Re-plan study" : "Plan study"}
                       </button>
+                    )}
+                    {logHref && (
+                      <Link href={logHref} className="btn btn-secondary btn-sm">
+                        Log session
+                      </Link>
+                    )}
+                    {rescheduleHref && (
+                      <Link href={rescheduleHref} className="btn btn-secondary btn-sm">
+                        Reschedule
+                      </Link>
                     )}
                     {link && (
                       <a href={link} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">

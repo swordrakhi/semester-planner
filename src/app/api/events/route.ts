@@ -14,6 +14,7 @@ import {
   listAppEvents,
   mapLimit,
   normalizeEvent,
+  tutoringCalendarId,
 } from "@/lib/google/calendar";
 import { HttpError, readJson, route } from "@/lib/http";
 import { FINAL_EXAM_RE } from "@/lib/syllabus/classTime";
@@ -44,19 +45,21 @@ export const GET = route(async (request: NextRequest) => {
     to = t;
   }
 
-  const calendarId = await classesCalendarId(cal, session, { create: false });
-  if (!calendarId) {
-    return Response.json({ now, today, timeZone, prefs, hasCalendar: false, from, to, events: [], courses: [] } satisfies CalendarResponse);
-  }
+  const [calendarId, tutoringId] = await Promise.all([
+    classesCalendarId(cal, session, { create: false }),
+    tutoringCalendarId(cal, session, { create: false }),
+  ]);
+  const range = { timeMin: zonedInstant(from, "00:00", timeZone), timeMax: zonedInstant(addDays(to, 1), "00:00", timeZone) };
 
-  const [occurrences, masters] = await Promise.all([
-    listAppEvents(cal, calendarId, { timeMin: zonedInstant(from, "00:00", timeZone), timeMax: zonedInstant(addDays(to, 1), "00:00", timeZone) }),
-    listAppEvents(cal, calendarId, { expand: false }),
+  const [occurrences, masters, tutoring] = await Promise.all([
+    calendarId ? listAppEvents(cal, calendarId, range) : [],
+    calendarId ? listAppEvents(cal, calendarId, { expand: false }) : [],
+    tutoringId ? listAppEvents(cal, tutoringId, range) : [],
   ]);
   const courses = [...courseColorMap(masters)].map(([course, colorId]) => ({ course, colorId })).sort((a, b) => a.course.localeCompare(b.course));
-  const events = occurrences.map(normalizeEvent).filter((e): e is AppEvent => e !== null);
+  const events = [...occurrences, ...tutoring].map(normalizeEvent).filter((e): e is AppEvent => e !== null);
 
-  return Response.json({ now, today, timeZone, prefs, hasCalendar: true, from, to, events, courses } satisfies CalendarResponse);
+  return Response.json({ now, today, timeZone, prefs, hasCalendar: Boolean(calendarId), from, to, events, courses } satisfies CalendarResponse);
 });
 
 const QuickAddBody = DeadlineSchema.extend({

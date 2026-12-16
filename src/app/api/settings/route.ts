@@ -5,7 +5,7 @@ import { calendarApi, fetchUserTimeZone } from "@/lib/google/calendar";
 import { HttpError, readJson, route } from "@/lib/http";
 import { getSession, sessionPrefs } from "@/lib/session";
 import { isTime, parseTime } from "@/lib/time";
-import { DEADLINE_KINDS } from "@/lib/types";
+import { DEADLINE_KINDS, TUTORING_WEIGHTS } from "@/lib/types";
 
 const time = z.string().refine(isTime, "Use HH:MM");
 
@@ -18,8 +18,13 @@ const PrefsSchema = z
     bufferMinutes: z.number().int().min(0).max(60),
     triggerKinds: z.array(z.enum(DEADLINE_KINDS)).max(DEADLINE_KINDS.length),
     heavyThreshold: z.number().int().min(2).max(6),
+    busyAt: z.number().int().min(1).max(15),
+    panicAt: z.number().int().min(2).max(20),
+    tutoringOnRadar: z.boolean(),
+    tutoringWeight: z.number().refine((w) => (TUTORING_WEIGHTS as readonly number[]).includes(w), "Pick one of the listed amounts"),
   })
-  .refine((p) => parseTime(p.dayEnd) - parseTime(p.dayStart) >= 60, { message: "The study window must be at least an hour long", path: ["dayEnd"] });
+  .refine((p) => parseTime(p.dayEnd) - parseTime(p.dayStart) >= 60, { message: "The study window must be at least an hour long", path: ["dayEnd"] })
+  .refine((p) => p.panicAt > p.busyAt, { message: "Panic mode has to start above Busy", path: ["panicAt"] });
 
 const Body = z.object({ prefs: PrefsSchema.optional(), refreshTimeZone: z.boolean().optional() });
 

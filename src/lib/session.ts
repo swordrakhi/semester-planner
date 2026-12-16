@@ -14,6 +14,13 @@ export interface SessionData {
   user?: { email: string; name: string; picture?: string };
   /** The "Classes" calendar's id, once found or created. */
   calendarId?: string;
+  /** The "Tutoring" calendar's id and its roster spreadsheet, once found or created. */
+  tutoringCalendarId?: string;
+  rosterId?: string;
+  /** OAuth scopes the user granted. */
+  scopes?: string[];
+  /** Where to go after the OAuth round trip. */
+  returnTo?: string;
   timeZone?: string;
   prefs?: StudyPrefs;
   /** CSRF state for the Google OAuth round trip. */

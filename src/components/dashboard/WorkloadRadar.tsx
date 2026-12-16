@@ -1,17 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { colorHex } from "@/lib/colors";
 import { formatClock, formatDay, plural, relativeDay } from "@/lib/client/format";
 import { addDays, type DateKey } from "@/lib/time";
 import { KIND_LABELS } from "@/lib/types";
-import { isMajor, type PanicLevel, type Radar, type RadarItem, type RadarWeek } from "@/lib/workload";
+import { isMajor, type PanicLevel, type Radar, type RadarItem, type RadarOptions, type RadarWeek } from "@/lib/workload";
 
 interface Props {
   radar: Radar;
   timeZone: string;
   today: DateKey;
-  heavyThreshold: number;
+  prefs: RadarOptions;
   /** Exam/project ids that already have study blocks. */
   planned: Set<string>;
   onPlan: (item: RadarItem) => void;
@@ -65,6 +66,11 @@ function HeavyIcon({ size = 12 }: { size?: number }) {
   );
 }
 
+/** "½", "1", "2": how much one tutoring session counts. */
+function weightLabel(weight: number): string {
+  return weight === 0.5 ? "½" : String(weight);
+}
+
 function dueLabel(item: RadarItem, timeZone: string, today: DateKey): string {
   const day = relativeDay(item.day, today);
   return item.allDay ? day : `${day}, ${formatClock(item.due, timeZone)}`;
@@ -72,9 +78,9 @@ function dueLabel(item: RadarItem, timeZone: string, today: DateKey): string {
 
 /* ---------- 7-day stacked columns ---------- */
 
-function SevenDayChart({ radar, today, timeZone }: { radar: Radar; today: DateKey; timeZone: string }) {
+function SevenDayChart({ radar, today, timeZone, showTutoring }: { radar: Radar; today: DateKey; timeZone: string; showTutoring: boolean }) {
   const [active, setActive] = useState<number | null>(null);
-  const max = Math.max(3, ...radar.days.map((d) => d.count));
+  const max = Math.max(3, ...radar.days.map((d) => d.count + d.tutoring));
   const PLOT = 112;
 
   return (
@@ -88,17 +94,26 @@ function SevenDayChart({ radar, today, timeZone }: { radar: Radar; today: DateKe
           <span className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: "var(--series-2)" }} />
           Other deadlines
         </span>
+        {showTutoring && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: "var(--series-3)" }} />
+            Tutoring sessions
+          </span>
+        )}
       </div>
       <div className="relative" onPointerLeave={() => setActive(null)}>
         <div className="grid grid-cols-7 border-b" style={{ borderColor: "var(--axis)" }}>
           {radar.days.map((d, i) => {
             const items = radar.dueNext7.filter((item) => item.day === d.day);
+            const sessions = radar.tutoringNext7.filter((x) => x.day === d.day);
             const other = d.count - d.majors;
+            const total = d.count + d.tutoring;
             const segments = [
               { key: "majors", value: d.majors, color: "var(--series-1)" },
               { key: "other", value: other, color: "var(--series-2)" },
+              { key: "tutoring", value: d.tutoring, color: "var(--series-3)" },
             ].filter((s) => s.value > 0);
-            const label = `${relativeDay(d.day, today)}: ${plural(d.count, "item")} due${d.majors ? `, ${plural(d.majors, "exam or project", "exams or projects")}` : ""}`;
+            const label = `${relativeDay(d.day, today)}: ${plural(d.count, "item")} due${d.majors ? `, ${plural(d.majors, "exam or project", "exams or projects")}` : ""}${d.tutoring ? `, ${plural(d.tutoring, "tutoring session")}` : ""}`;
             return (
               <div
                 key={d.day}
@@ -111,7 +126,7 @@ function SevenDayChart({ radar, today, timeZone }: { radar: Radar; today: DateKe
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
               >
-                {d.count > 0 && <span className="mb-1 text-xs font-semibold text-ink">{d.count}</span>}
+                {total > 0 && <span className="mb-1 text-xs font-semibold text-ink">{total}</span>}
                 <div className="flex w-full max-w-6 flex-col-reverse gap-[2px]" style={{ opacity: active === null || active === i ? 1 : 0.55 }}>
                   {segments.map((s, idx) => (
                     <div
@@ -130,9 +145,11 @@ function SevenDayChart({ radar, today, timeZone }: { radar: Radar; today: DateKe
                     className="pointer-events-none absolute bottom-full z-10 mb-1 w-56 rounded-lg border border-line bg-surface p-2.5 text-left text-xs shadow-lg"
                     style={{ left: i < 4 ? 0 : undefined, right: i >= 4 ? 0 : undefined }}
                   >
-                    <div className="text-sm font-semibold text-ink">{plural(d.count, "item")} due</div>
+                    <div className="text-sm font-semibold text-ink">
+                      {plural(d.count, "item")} due{d.tutoring ? ` · ${plural(d.tutoring, "tutoring session")}` : ""}
+                    </div>
                     <div className="text-ink-2">{formatDay(d.day, { weekday: "long", month: "short", day: "numeric" })}</div>
-                    {items.length > 0 && (
+                    {(items.length > 0 || sessions.length > 0) && (
                       <ul className="mt-1.5 space-y-1">
                         {items.slice(0, 4).map((item) => (
                           <li key={item.id} className="flex items-center gap-1.5 text-ink">
@@ -141,6 +158,14 @@ function SevenDayChart({ radar, today, timeZone }: { radar: Radar; today: DateKe
                           </li>
                         ))}
                         {items.length > 4 && <li className="text-ink-2">+{items.length - 4} more</li>}
+                        {sessions.map((x) => (
+                          <li key={x.id} className="flex items-center gap-1.5 text-ink">
+                            <span className="inline-block h-[2px] w-3 flex-none" style={{ background: "var(--series-3)" }} />
+                            <span className="truncate">
+                              Tutoring: {x.title}, {formatClock(x.start, timeZone)}
+                            </span>
+                          </li>
+                        ))}
                       </ul>
                     )}
                   </div>
@@ -160,7 +185,10 @@ function SevenDayChart({ radar, today, timeZone }: { radar: Radar; today: DateKe
       </div>
       <p className="sr-only">
         Next 7 days, by day:{" "}
-        {radar.days.map((d) => `${relativeDay(d.day, today)} ${d.count} due (${d.majors} exams or projects)`).join("; ")}. Times shown in {timeZone}.
+        {radar.days
+          .map((d) => `${relativeDay(d.day, today)} ${d.count} due (${d.majors} exams or projects)${showTutoring ? `, ${plural(d.tutoring, "tutoring session")}` : ""}`)
+          .join("; ")}
+        . Times shown in {timeZone}.
       </p>
     </div>
   );
@@ -355,9 +383,22 @@ function TermStrip({
 
 /* ---------- Card ---------- */
 
-export function WorkloadRadar({ radar, timeZone, today, heavyThreshold, planned, onPlan, planning }: Props) {
+export function WorkloadRadar({ radar, timeZone, today, prefs, planned, onPlan, planning }: Props) {
+  const { heavyThreshold } = prefs;
   const count = radar.dueNext7.length;
-  const busiest = radar.days.reduce((best, d) => (d.count > best.count ? d : best), radar.days[0]);
+  const sessions = radar.tutoringNext7.length;
+  const busiest = radar.days.reduce((best, d) => (d.count + d.tutoring > best.count + best.tutoring ? d : best), radar.days[0]);
+  const busiestTotal = busiest ? busiest.count + busiest.tutoring : 0;
+  const summary = [
+    count === 0 ? "Nothing due this week" : plural(radar.majorsNext7, "exam or project", "exams or projects"),
+    prefs.tutoringOnRadar && sessions > 0 ? plural(sessions, "tutoring session") : null,
+    busiestTotal > 1 ? `busiest day ${relativeDay(busiest.day, today)} (${busiestTotal})` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const rule = `Busy at ${prefs.busyAt}, panic at ${prefs.panicAt}${
+    prefs.tutoringOnRadar ? (prefs.tutoringWeight === 0 ? " · tutoring shown, not counted" : ` · each tutoring session counts ${weightLabel(prefs.tutoringWeight)}`) : ""
+  }`;
   const urgentMajors = radar.dueNext7.filter((i) => isMajor(i.kind)).slice(0, 3);
 
   return (
@@ -371,14 +412,16 @@ export function WorkloadRadar({ radar, timeZone, today, heavyThreshold, planned,
             <span className="text-6xl font-semibold leading-none tracking-tight">{count}</span>
             <LevelBadge level={radar.level} />
           </div>
-          <p className="mt-2 text-sm text-ink-2">
-            {count === 0
-              ? "Nothing due this week."
-              : `${plural(radar.majorsNext7, "exam or project", "exams or projects")}${busiest && busiest.count > 1 ? ` · busiest day ${relativeDay(busiest.day, today)} (${busiest.count})` : ""}`}
+          <p className="mt-2 text-sm text-ink-2">{summary}.</p>
+          <p className="mt-1 text-xs text-ink-2">
+            {rule} ·{" "}
+            <Link href="/settings#workload" className="font-medium text-accent hover:underline">
+              Customize
+            </Link>
           </p>
         </div>
-        {radar.byCourse.length > 0 && (
-          <ul className="grid gap-1 text-sm" aria-label="Due by course">
+        {(radar.byCourse.length > 0 || sessions > 0) && (
+          <ul className="grid gap-1 text-sm" aria-label="Next 7 days by course">
             {radar.byCourse.map((c) => (
               <li key={c.course} className="flex items-center gap-2">
                 <span className="swatch" style={{ background: colorHex(c.colorId) }} />
@@ -386,6 +429,13 @@ export function WorkloadRadar({ radar, timeZone, today, heavyThreshold, planned,
                 <span className="font-semibold tabular-nums">{c.count}</span>
               </li>
             ))}
+            {sessions > 0 && (
+              <li className="flex items-center gap-2">
+                <span className="swatch" style={{ background: "var(--series-3)" }} />
+                <span className="min-w-20">Tutoring</span>
+                <span className="font-semibold tabular-nums">{sessions}</span>
+              </li>
+            )}
           </ul>
         )}
       </div>
@@ -417,7 +467,7 @@ export function WorkloadRadar({ radar, timeZone, today, heavyThreshold, planned,
       )}
 
       <div className="mt-6">
-        <SevenDayChart radar={radar} today={today} timeZone={timeZone} />
+        <SevenDayChart radar={radar} today={today} timeZone={timeZone} showTutoring={prefs.tutoringOnRadar} />
       </div>
 
       {radar.weeks.length > 0 && (

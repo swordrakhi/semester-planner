@@ -83,42 +83,81 @@ async function listCalendars(cal: Cal): Promise<calendar_v3.Schema$CalendarListE
   return entries;
 }
 
-/** Find the app's "Classes" calendar, optionally creating it. */
-export async function classesCalendarId(cal: Cal, session: Session, opts: { create: boolean; timeZone?: string }): Promise<string | null> {
-  if (session.calendarId) {
+interface AppCalendarSpec {
+  summary: string;
+  marker: string;
+  description: string;
+  sessionKey: "calendarId" | "tutoringCalendarId";
+}
+
+const CLASSES_SPEC: AppCalendarSpec = {
+  summary: CLASSES_CALENDAR_NAME,
+  marker: CALENDAR_MARKER,
+  description: `Lectures, deadlines and study blocks from Semester Planner. ${CALENDAR_MARKER}`,
+  sessionKey: "calendarId",
+};
+
+export const TUTORING_CALENDAR_NAME = "Tutoring";
+const TUTORING_MARKER = "[semester-planner:tutoring]";
+
+const TUTORING_SPEC: AppCalendarSpec = {
+  summary: TUTORING_CALENDAR_NAME,
+  marker: TUTORING_MARKER,
+  description: `Tutoring sessions from Semester Planner. ${TUTORING_MARKER}`,
+  sessionKey: "tutoringCalendarId",
+};
+
+/** Find one of the app's calendars by name and marker, optionally creating it. */
+async function appCalendarId(cal: Cal, session: Session, spec: AppCalendarSpec, opts: { create: boolean; timeZone?: string }): Promise<string | null> {
+  const cached = session[spec.sessionKey];
+  if (cached) {
     try {
-      await withRetry(() => cal.calendars.get({ calendarId: session.calendarId! }));
-      return session.calendarId;
+      await withRetry(() => cal.calendars.get({ calendarId: cached }));
+      return cached;
     } catch (error) {
       const status = googleStatus(error);
       if (status !== 404 && status !== 410) throw error;
-      session.calendarId = undefined;
+      session[spec.sessionKey] = undefined;
     }
   }
 
   const existing = (await listCalendars(cal)).find(
-    (c) => c.accessRole === "owner" && c.summary === CLASSES_CALENDAR_NAME && (c.description ?? "").includes(CALENDAR_MARKER),
+    (c) => c.accessRole === "owner" && c.summary === spec.summary && (c.description ?? "").includes(spec.marker),
   );
   let id = existing?.id ?? null;
 
   if (!id && opts.create) {
     const created = await withRetry(() =>
-      cal.calendars.insert({
-        requestBody: {
-          summary: CLASSES_CALENDAR_NAME,
-          description: `Lectures, deadlines and study blocks from Semester Planner. ${CALENDAR_MARKER}`,
-          timeZone: opts.timeZone,
-        },
-      }),
+      cal.calendars.insert({ requestBody: { summary: spec.summary, description: spec.description, timeZone: opts.timeZone } }),
     );
     id = created.data.id ?? null;
   }
 
-  if (id && id !== session.calendarId) {
-    session.calendarId = id;
+  if (id && id !== session[spec.sessionKey]) {
+    session[spec.sessionKey] = id;
     await session.save();
   }
   return id;
+}
+
+/** Find the app's "Classes" calendar, optionally creating it. */
+export function classesCalendarId(cal: Cal, session: Session, opts: { create: boolean; timeZone?: string }): Promise<string | null> {
+  return appCalendarId(cal, session, CLASSES_SPEC, opts);
+}
+
+/** Find the app's "Tutoring" calendar, optionally creating it. */
+export function tutoringCalendarId(cal: Cal, session: Session, opts: { create: boolean; timeZone?: string }): Promise<string | null> {
+  return appCalendarId(cal, session, TUTORING_SPEC, opts);
+}
+
+/** The roster spreadsheet id kept in the Tutoring calendar's description ("roster:<id>"). */
+export async function readRosterRef(cal: Cal, calendarId: string): Promise<string | null> {
+  const res = await withRetry(() => cal.calendars.get({ calendarId }));
+  return res.data.description?.match(/roster:([a-zA-Z0-9_-]+)/)?.[1] ?? null;
+}
+
+export async function writeRosterRef(cal: Cal, calendarId: string, rosterId: string): Promise<void> {
+  await withRetry(() => cal.calendars.patch({ calendarId, requestBody: { description: `${TUTORING_SPEC.description} roster:${rosterId}` } }));
 }
 
 /** Calendars whose events count as busy: primary, Classes, and any other calendar the user shows. */
@@ -130,6 +169,24 @@ export async function busyCalendarIds(cal: Cal, classesId: string): Promise<stri
   }
   if (ids.size === 1) ids.add("primary");
   return [...ids].slice(0, 45);
+}
+
+/** Every event (any app or none) on the given calendars that touches [timeMin, timeMax). Calendars that can't be read are skipped. */
+export async function eventsBetween(cal: Cal, ids: string[], timeMin: number, timeMax: number): Promise<GEvent[]> {
+  const results = await mapLimit(ids, 6, async (calendarId) => {
+    const res = await withRetry(() =>
+      cal.events.list({
+        calendarId,
+        singleEvents: true,
+        orderBy: "startTime",
+        timeMin: new Date(timeMin).toISOString(),
+        timeMax: new Date(timeMax).toISOString(),
+        maxResults: 50,
+      }),
+    );
+    return res.data.items ?? [];
+  });
+  return results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
 }
 
 export async function freeBusy(cal: Cal, ids: string[], timeMin: number, timeMax: number): Promise<Interval[]> {
@@ -155,7 +212,7 @@ export async function freeBusy(cal: Cal, ids: string[], timeMin: number, timeMax
 export function normalizeEvent(e: GEvent): AppEvent | null {
   const props = e.extendedProperties?.private ?? {};
   const kind = props.kind as EventKind | undefined;
-  if (!e.id || !kind || !(isMeetingKind(kind) || isDeadlineKind(kind) || kind === "study")) return null;
+  if (!e.id || !kind || !(isMeetingKind(kind) || isDeadlineKind(kind) || kind === "study" || kind === "tutoring")) return null;
   const start = e.start?.dateTime ?? e.start?.date;
   const end = e.end?.dateTime ?? e.end?.date;
   if (!start || !end) return null;
@@ -172,6 +229,7 @@ export function normalizeEvent(e: GEvent): AppEvent | null {
     studyFor: props.studyFor ?? null,
     location: e.location ?? null,
     htmlLink: e.htmlLink ?? null,
+    ...(kind === "tutoring" ? { student: props.student ?? null, logged: props.logged ? Number(props.logged) : null } : {}),
   };
 }
 
@@ -209,6 +267,16 @@ export async function listAppEvents(
 
 export async function insertEvent(cal: Cal, calendarId: string, body: GEvent): Promise<GEvent> {
   const res = await withRetry(() => cal.events.insert({ calendarId, requestBody: body }));
+  return res.data;
+}
+
+export async function patchEvent(cal: Cal, calendarId: string, eventId: string, body: GEvent): Promise<GEvent> {
+  const res = await withRetry(() => cal.events.patch({ calendarId, eventId, requestBody: body }));
+  return res.data;
+}
+
+export async function getEvent(cal: Cal, calendarId: string, eventId: string): Promise<GEvent> {
+  const res = await withRetry(() => cal.events.get({ calendarId, eventId }));
   return res.data;
 }
 

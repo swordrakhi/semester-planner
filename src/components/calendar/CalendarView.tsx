@@ -41,7 +41,7 @@ export function CalendarView() {
   const [selected, setSelected] = useState<DateKey>(browserToday);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [shown, setShown] = useState<Record<EventGroup, boolean>>({ classes: true, deadlines: true, study: true });
+  const [shown, setShown] = useState<Record<EventGroup, boolean>>({ classes: true, deadlines: true, study: true, tutoring: true });
   const [responses, setResponses] = useState<Record<string, CalendarResponse>>({});
   const [latest, setLatest] = useState<CalendarResponse | null>(null);
   const [settledKey, setSettledKey] = useState("");

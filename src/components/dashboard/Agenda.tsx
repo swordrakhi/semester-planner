@@ -22,7 +22,7 @@ interface Props {
 }
 
 export function Agenda({ events, timeZone, now, today, triggerKinds, planned, planning, onPlan }: Props) {
-  const [shown, setShown] = useState<Record<Group, boolean>>({ classes: true, deadlines: true, study: true });
+  const [shown, setShown] = useState<Record<Group, boolean>>({ classes: true, deadlines: true, study: true, tutoring: true });
   const [limit, setLimit] = useState(PAGE);
   const lastDay = addDays(today, DAYS_AHEAD - 1);
 
