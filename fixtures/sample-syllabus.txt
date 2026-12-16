@@ -1,0 +1,41 @@
+CS 220: Data Structures and Algorithms
+Spring 2027 — Department of Computer Science
+
+Instructor: Dr. A. Rivera (arivera@example.edu)
+Office hours: Wednesdays 1:00–3:00 PM, Science Hall 312
+
+MEETING TIMES
+Lecture:     Tuesday & Thursday, 2:00 PM – 3:15 PM, Engineering Center 105
+Recitation:  Fridays, 10:00 – 10:50 AM, Science Hall 140
+
+Classes begin Tuesday, January 19, 2027. The last day of classes is Friday, May 7, 2027.
+No classes during Spring Break (March 15–19).
+
+GRADING
+Problem sets 30% · Midterm 1 15% · Midterm 2 15% · Final project 15% · Final exam 25%
+
+EXAMS
+Midterm 1 — Thursday, February 25, in class
+Midterm 2 — Thursday, April 1, in class
+Final exam — Monday, May 10, 9:00 AM – 12:00 PM (location TBA by the registrar)
+
+PROBLEM SETS
+Problem sets are due on Fridays at 11:59 PM on Gradescope unless noted.
+
+WEEKLY SCHEDULE
+Week 1  (Jan 19)  Course intro; asymptotic analysis
+Week 2  (Jan 26)  Arrays, linked lists            — PS1 due Fri Jan 29
+Week 3  (Feb 2)   Stacks and queues               — PS2 due Fri Feb 5
+Week 4  (Feb 9)   Hashing                         — PS3 due Fri Feb 12
+Week 5  (Feb 16)  Trees and BSTs                  — PS4 due Fri Feb 19
+Week 6  (Feb 23)  Review Tue; MIDTERM 1 Thursday
+Week 7  (Mar 2)   Heaps and priority queues       — PS5 due Fri Mar 5
+Week 8  (Mar 9)   Graphs I: BFS/DFS               — Project proposal due Fri Mar 12, 5:00 PM
+        (Mar 15–19) SPRING BREAK — no class
+Week 9  (Mar 22)  Graphs II: shortest paths       — PS6 due Fri Mar 26
+Week 10 (Mar 29)  Review Tue; MIDTERM 2 Thursday
+Week 11 (Apr 5)   Minimum spanning trees          — PS7 due Fri Apr 9
+Week 12 (Apr 12)  Dynamic programming I           — Quiz 1 in recitation, Fri Apr 16
+Week 13 (Apr 19)  Dynamic programming II          — PS8 due Fri Apr 23
+Week 14 (Apr 26)  Project presentations           — Final project due Fri Apr 30, 11:59 PM
+Week 15 (May 3)   Review                          — Last class Fri May 7
