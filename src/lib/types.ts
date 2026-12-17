@@ -68,6 +68,8 @@ export interface AppEvent {
   student?: string | null;
   /** Tutoring sessions: the tracker session number once logged. */
   logged?: number | null;
+  /** Tutoring sessions: logged, or marked complete without a tracker entry. */
+  completed?: boolean;
 }
 
 export interface StudyPrefs {

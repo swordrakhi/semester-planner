@@ -295,6 +295,7 @@ export function CalendarView() {
               planning={planning}
               onPlan={(e) => void plan(e)}
               onSelectEvent={selectEvent}
+              onSessionChanged={() => setReloadToken((t) => t + 1)}
             />
           )}
         </div>

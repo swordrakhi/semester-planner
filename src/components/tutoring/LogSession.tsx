@@ -12,6 +12,7 @@ import { emailBody, emailSubject, mailtoLink, recipients } from "@/lib/tutoring/
 import { type EmailDraft, emptyNotes, NOTE_FIELDS, type NoteField, type SessionNotes } from "@/lib/tutoring/schema";
 import { TRACKER_LABEL } from "@/lib/tutoring/tracker";
 import { useSession } from "../SessionProvider";
+import { CompleteButton } from "./CompleteButton";
 
 const HINTS: Partial<Record<NoteField, string>> = {
   punctuality: "On time / 10 min late",
@@ -51,6 +52,8 @@ export function LogSession() {
   const [saved, setSaved] = useState<LogResponse | null>(null);
   const [emailSent, setEmailSent] = useState(false);
   const [copied, setCopied] = useState(false);
+  /** Marked complete from here, without a tracker row. */
+  const [markedDone, setMarkedDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handle = useCallback(
@@ -94,6 +97,7 @@ export function LogSession() {
   }, [studentId, overview?.status]);
 
   const student = overview?.students.find((s) => s.id === studentId) ?? null;
+  const session = eventId ? (overview?.sessions.find((s) => s.id === eventId) ?? null) : null;
   const settings = overview?.settings ?? null;
   const flags = useMemo(() => (settings?.satChecks ? sessionFlags({ sessionNo, hwAssigned: fields.hwAssigned, nextFocus: fields.nextFocus }) : []), [settings, sessionNo, fields]);
   const to = student && settings ? recipients({ parentEmail: student.parentEmail, studentEmail: student.studentEmail, teamEmail: settings.teamEmail }) : { to: [], cc: [] };
@@ -164,7 +168,7 @@ export function LogSession() {
     const header = m.header.replace(/\s+/g, " ").trim();
     return header.length > 28 ? `${header.slice(0, 26)}…` : header;
   };
-  const canSave = Boolean(student && tracker && date && !saved);
+  const canSave = Boolean(student && tracker && date && !saved && !markedDone);
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -293,10 +297,26 @@ export function LogSession() {
               </a>
             )}
           </p>
+        ) : markedDone ? (
+          <p role="status" className="text-sm">
+            Marked complete. Nothing was written to the tracker.{" "}
+            <Link href="/tutoring" className="font-medium text-accent underline">
+              Back to Tutoring
+            </Link>
+          </p>
         ) : (
-          <button type="button" className="btn btn-primary" disabled={!canSave || saving} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save to tracker"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn btn-primary" disabled={!canSave || saving} onClick={() => void save()}>
+              {saving ? "Saving…" : "Save to tracker"}
+            </button>
+            {session && !session.completed && (
+              <>
+                <span className="text-sm text-ink-2">or</span>
+                <CompleteButton eventId={session.id} studentName={session.studentName} className="btn btn-ghost" onDone={() => setMarkedDone(true)} />
+                <span className="basis-full text-xs text-ink-2">Already filled in the tracker yourself? Mark it complete and it stops asking for a log.</span>
+              </>
+            )}
+          </div>
         )}
       </section>
 

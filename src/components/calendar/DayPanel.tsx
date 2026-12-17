@@ -7,6 +7,7 @@ import { eventTimeLabel, formatDay, plural, safeLink } from "@/lib/client/format
 import { addDays, type DateKey } from "@/lib/time";
 import { type AppEvent, type DeadlineKind, eventGroup, isDeadlineKind, KIND_LABELS } from "@/lib/types";
 import { dueInstant } from "@/lib/workload";
+import { CompleteButton } from "../tutoring/CompleteButton";
 import { EventDot } from "./parts";
 
 interface Props {
@@ -23,9 +24,11 @@ interface Props {
   planning: string | null;
   onPlan: (event: AppEvent) => void;
   onSelectEvent: (placed: Placed) => void;
+  /** A tutoring session was marked complete (or un-marked). */
+  onSessionChanged: () => void;
 }
 
-export function DayPanel({ day, today, now, items, timeZone, selectedEventId, titles, triggerKinds, planned, planning, onPlan, onSelectEvent }: Props) {
+export function DayPanel({ day, today, now, items, timeZone, selectedEventId, titles, triggerKinds, planned, planning, onPlan, onSelectEvent, onSessionChanged }: Props) {
   const selectedRef = useRef<HTMLLIElement | null>(null);
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -62,11 +65,11 @@ export function DayPanel({ day, today, now, items, timeZone, selectedEventId, ti
             const selected = e.id === selectedEventId;
             const link = safeLink(e.htmlLink);
             const canPlan = isDeadlineKind(e.kind) && triggerKinds.includes(e.kind) && dueInstant(e, timeZone) > now;
-            const logHref =
-              e.kind === "tutoring" && e.student && !e.logged && Date.parse(e.end) <= now
-                ? `/tutoring/log?student=${e.student}&event=${encodeURIComponent(e.id)}`
-                : null;
-            const rescheduleHref = e.kind === "tutoring" && e.student && !e.logged ? `/tutoring?reschedule=${encodeURIComponent(e.id)}` : null;
+            const session = e.kind === "tutoring" && e.student ? e : null;
+            const open = session && !session.completed;
+            const logHref = open && Date.parse(e.start) <= now ? `/tutoring/log?student=${e.student}&event=${encodeURIComponent(e.id)}` : null;
+            const rescheduleHref = open ? `/tutoring?reschedule=${encodeURIComponent(e.id)}` : null;
+            const completedNote = session?.completed ? (session.logged ? `Logged as session ${session.logged}` : "Completed") : null;
             const detail =
               e.kind === "study" && e.studyFor
                 ? `Prep for ${titles.get(e.studyFor) ?? "an upcoming deadline"}`
@@ -88,6 +91,14 @@ export function DayPanel({ day, today, now, items, timeZone, selectedEventId, ti
                     <span className="block truncate text-xs text-ink-2">{detail}</span>
                   </span>
                 </button>
+                {completedNote && (
+                  <p className="mt-1 flex items-baseline gap-1.5 pl-[1.15rem] text-xs text-ink-2">
+                    ✓ {completedNote}
+                    {!session!.logged && (
+                      <CompleteButton eventId={e.id} studentName={e.course} undo className="font-medium text-accent hover:underline" onDone={onSessionChanged} />
+                    )}
+                  </p>
+                )}
                 {(canPlan || link || logHref || rescheduleHref) && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5 pl-[1.15rem]">
                     {canPlan && (
@@ -96,9 +107,12 @@ export function DayPanel({ day, today, now, items, timeZone, selectedEventId, ti
                       </button>
                     )}
                     {logHref && (
-                      <Link href={logHref} className="btn btn-secondary btn-sm">
-                        Log session
-                      </Link>
+                      <>
+                        <Link href={logHref} className="btn btn-secondary btn-sm">
+                          Log session
+                        </Link>
+                        <CompleteButton eventId={e.id} studentName={e.course} onDone={onSessionChanged} />
+                      </>
                     )}
                     {rescheduleHref && (
                       <Link href={rescheduleHref} className="btn btn-secondary btn-sm">

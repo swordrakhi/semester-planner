@@ -1,4 +1,5 @@
-// GET: what else is on the calendar at a proposed time. POST: add a one-off session. PATCH: skip or reschedule one session.
+// GET: what else is on the calendar at a proposed time. POST: add a one-off session.
+// PATCH: skip, reschedule, or mark complete one session.
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { busyCalendarIds, classesCalendarId, deleteEvent, eventsBetween, getEvent, insertEvent, patchEvent } from "@/lib/google/calendar";
@@ -41,6 +42,8 @@ export const POST = route(async (request: Request) => {
 const PatchBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("skip"), eventId: z.string().min(1) }),
   z.object({ action: z.literal("move"), eventId: z.string().min(1), date, start: time, minutes }),
+  // Done without a tracker entry (e.g. logged by hand); `done: false` undoes it.
+  z.object({ action: z.literal("complete"), eventId: z.string().min(1), done: z.boolean() }),
 ]);
 
 export const PATCH = route(async (request: Request) => {
@@ -51,6 +54,12 @@ export const PATCH = route(async (request: Request) => {
   if (input.action === "skip") {
     // Deleting one occurrence of a series cancels just that week.
     await deleteEvent(ctx.cal, ctx.calendarId, input.eventId);
+    return Response.json({ ok: true });
+  }
+  if (input.action === "complete") {
+    // Send every private property back so the session keeps its student and kind; "0" rather than a removed key undoes it.
+    const props = { ...event.extendedProperties!.private, done: input.done ? "1" : "0" };
+    await patchEvent(ctx.cal, ctx.calendarId, input.eventId, { extendedProperties: { ...event.extendedProperties, private: props } });
     return Response.json({ ok: true });
   }
   // Rescheduling one occurrence of a series changes just that week; the weekly time stays.

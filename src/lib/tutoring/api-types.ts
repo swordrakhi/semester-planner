@@ -9,8 +9,8 @@ export interface StudentView extends Student {
   until: string | null;
   /** ISO start of the next session (weekly or one-off). */
   nextSession: string | null;
-  /** Sessions logged in the shown window. */
-  loggedCount: number;
+  /** Sessions in the last three weeks that were logged or marked complete. */
+  completedCount: number;
 }
 
 export interface SessionView {
@@ -20,7 +20,10 @@ export interface SessionView {
   colorId: string | null;
   start: string;
   end: string;
+  /** Tracker session number, once logged here. */
   logged: number | null;
+  /** Logged, or marked complete without a tracker entry. */
+  completed: boolean;
   recurring: boolean;
   location: string | null;
   htmlLink: string | null;

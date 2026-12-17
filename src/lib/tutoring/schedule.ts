@@ -6,6 +6,11 @@ import type { Student, WeeklySlot } from "./schema";
 
 type GEvent = calendar_v3.Schema$Event;
 
+/** A session is done once it's logged to a tracker or marked complete (`done=1`; `done=0` undoes that). */
+export function sessionCompleted(props: Record<string, string | null | undefined>): boolean {
+  return Boolean(props.logged) || props.done === "1";
+}
+
 export function sessionTitle(studentName: string): string {
   return `Tutoring: ${studentName}`;
 }

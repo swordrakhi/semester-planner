@@ -5,8 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, errorMessage } from "@/lib/client/api";
 import { DAY } from "@/lib/time";
-import type { StudentView, TutoringOverview } from "@/lib/tutoring/api-types";
+import type { SessionView, StudentView, TutoringOverview } from "@/lib/tutoring/api-types";
 import { useSession } from "../SessionProvider";
+import { CompleteButton } from "./CompleteButton";
 import { ScheduleBox } from "./ScheduleBox";
 import { SessionItem } from "./SessionItem";
 import { SetupForm } from "./SetupForm";
@@ -14,6 +15,8 @@ import { StudentCard } from "./StudentCard";
 import { StudentForm } from "./StudentForm";
 
 type Editing = { kind: "new" } | { kind: "edit"; student: StudentView } | { kind: "settings" } | null;
+/** A message after a change; `undoComplete` is a session just marked complete, offered back with Undo. */
+type Notice = { text: string; undoComplete?: SessionView };
 
 export function TutoringView() {
   const { refresh: refreshSession } = useSession();
@@ -24,7 +27,7 @@ export function TutoringView() {
   const focusId = params.get("reschedule");
   /** ?settings=1 (from the Settings page) opens tutoring settings. */
   const [editing, setEditing] = useState<Editing>(params.get("settings") ? { kind: "settings" } : null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [showAll, setShowAll] = useState(false);
   const router = useRouter();
 
@@ -45,8 +48,8 @@ export function TutoringView() {
   }, [load]);
 
   const changed = useCallback(
-    (message: string) => {
-      setNotice(message);
+    (message: string, undoComplete?: SessionView) => {
+      setNotice({ text: message, undoComplete });
       setEditing(null);
       if (params.size > 0) router.replace("/tutoring", { scroll: false });
       void load();
@@ -86,7 +89,7 @@ export function TutoringView() {
   }
 
   const { now, today, timeZone } = data;
-  const unlogged = data.sessions.filter((s) => Date.parse(s.end) <= now && !s.logged).reverse();
+  const unlogged = data.sessions.filter((s) => Date.parse(s.end) <= now && !s.completed).reverse();
   const later = data.sessions.filter((s) => Date.parse(s.end) > now);
   const upcoming = showAll ? later : later.filter((s) => Date.parse(s.start) < now + 7 * DAY);
   const hiddenCount = later.length - later.filter((s) => Date.parse(s.start) < now + 7 * DAY).length;
@@ -123,7 +126,19 @@ export function TutoringView() {
 
       {notice && (
         <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
-          <span>{notice}</span>
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            {notice.text}
+            {notice.undoComplete && (
+              <CompleteButton
+                key={notice.undoComplete.id}
+                eventId={notice.undoComplete.id}
+                studentName={notice.undoComplete.studentName}
+                undo
+                className="font-medium text-accent hover:underline"
+                onDone={() => changed(`${notice.undoComplete!.studentName}'s session is back on your list to log.`)}
+              />
+            )}
+          </span>
           <button type="button" className="btn btn-ghost btn-sm -my-1" onClick={() => setNotice(null)} aria-label="Dismiss">
             ✕
           </button>
@@ -212,7 +227,9 @@ export function TutoringView() {
               <h2 id="needs-log" className="font-semibold">
                 Needs a tracker entry
               </h2>
-              <p className="text-xs text-ink-2">Sessions from the last 3 weeks that haven&apos;t been logged.</p>
+              <p className="text-xs text-ink-2">
+                Sessions from the last 3 weeks that haven&apos;t been logged. Already filled in the tracker yourself? Mark it complete.
+              </p>
               <ul className="mt-2 divide-y divide-line">
                 {unlogged.map((s) => (
                   <SessionItem key={s.id} session={s} now={now} today={today} timeZone={timeZone} onChanged={changed} onEditWeekly={() => editWeekly(s.studentId)} />

@@ -7,11 +7,13 @@ import { api, errorMessage } from "@/lib/client/api";
 import { formatClock, formatDay, relativeDay } from "@/lib/client/format";
 import { dateKeyOf } from "@/lib/time";
 import type { SessionView } from "@/lib/tutoring/api-types";
+import { CompleteButton } from "./CompleteButton";
 import { RescheduleForm } from "./RescheduleForm";
 
 /**
  * One session with its actions. Before it starts: reschedule or skip.
- * Once it's over and not logged: log it, or reschedule it (missed) or drop it (didn't happen).
+ * Once it starts, until it's done: log it, mark it complete without a tracker entry,
+ * or reschedule it (missed) or drop it (didn't happen).
  */
 export function SessionItem({
   session,
@@ -26,7 +28,8 @@ export function SessionItem({
   now: number;
   today: string;
   timeZone: string;
-  onChanged: (message: string) => void;
+  /** `undoComplete` names a session that was just marked complete, so the notice can offer Undo. */
+  onChanged: (message: string, undoComplete?: SessionView) => void;
   onEditWeekly?: () => void;
   startRescheduling?: boolean;
 }) {
@@ -34,7 +37,8 @@ export function SessionItem({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const minutes = Math.round((Date.parse(session.end) - Date.parse(session.start)) / 60_000);
-  const over = Date.parse(session.end) <= now;
+  const started = Date.parse(session.start) <= now;
+  const open = started && !session.completed;
   const day = dateKeyOf(Date.parse(session.start), timeZone);
   const when = `${relativeDay(day, today)}, ${formatClock(session.start, timeZone)}`;
 
@@ -44,7 +48,7 @@ export function SessionItem({
     try {
       await api("/api/tutoring/sessions", { method: "PATCH", json: { eventId: session.id, action: "skip" } });
       setMode("idle");
-      onChanged(over ? `Removed ${session.studentName}'s session on ${formatDay(day)}.` : `Skipped ${session.studentName} on ${formatDay(day)}.`);
+      onChanged(started ? `Removed ${session.studentName}'s session on ${formatDay(day)}.` : `Skipped ${session.studentName} on ${formatDay(day)}.`);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -61,16 +65,20 @@ export function SessionItem({
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{session.studentName}</div>
           <div className="text-xs tabular-nums text-ink-2">
-            {when} · {minutes} min{session.logged ? ` · logged as session ${session.logged}` : ""}
+            {when} · {minutes} min
+            {session.logged ? ` · logged as session ${session.logged}` : session.completed ? " · completed " : ""}
+            {session.completed && !session.logged && (
+              <CompleteButton
+                eventId={session.id}
+                studentName={session.studentName}
+                undo
+                className="font-medium text-accent hover:underline"
+                onDone={() => onChanged(`${session.studentName}'s session on ${formatDay(day)} is back on your list to log.`)}
+              />
+            )}
           </div>
         </div>
-        {over ? (
-          !session.logged && (
-            <Link href={`/tutoring/log?student=${session.studentId}&event=${encodeURIComponent(session.id)}`} className="btn btn-primary btn-sm">
-              Log session
-            </Link>
-          )
-        ) : (
+        {!started && (
           <div className="flex gap-1">
             <button
               type="button"
@@ -88,25 +96,37 @@ export function SessionItem({
         )}
       </div>
 
-      {over && !session.logged && (
-        <div className="mt-1 flex gap-3 pl-5 text-xs">
-          <button type="button" className="font-medium text-accent hover:underline" aria-expanded={mode === "reschedule"} onClick={() => toggle("reschedule")}>
-            Missed? Reschedule
-          </button>
-          <button type="button" className="font-medium text-ink-2 hover:underline" aria-expanded={mode === "skip"} onClick={() => toggle("skip")}>
-            Didn&apos;t happen
-          </button>
+      {open && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-5 text-xs">
+          <span className="flex gap-1.5">
+            <Link href={`/tutoring/log?student=${session.studentId}&event=${encodeURIComponent(session.id)}`} className="btn btn-primary btn-sm">
+              Log session
+            </Link>
+            <CompleteButton
+              eventId={session.id}
+              studentName={session.studentName}
+              onDone={() => onChanged(`Marked ${session.studentName}'s session on ${formatDay(day)} complete. Nothing was written to the tracker.`, session)}
+            />
+          </span>
+          <span className="flex gap-3">
+            <button type="button" className="font-medium text-accent hover:underline" aria-expanded={mode === "reschedule"} onClick={() => toggle("reschedule")}>
+              Missed? Reschedule
+            </button>
+            <button type="button" className="font-medium text-ink-2 hover:underline" aria-expanded={mode === "skip"} onClick={() => toggle("skip")}>
+              Didn&apos;t happen
+            </button>
+          </span>
         </div>
       )}
 
       {mode === "skip" && (
         <div className="mt-2 flex flex-wrap items-center gap-2 pl-5 text-sm">
           <span>
-            {over ? "Remove this session so it stops asking for a log?" : "Remove this session from your calendar?"}
+            {started ? "Remove this session so it stops asking for a log?" : "Remove this session from your calendar?"}
             {session.recurring ? " Other weeks stay." : ""}
           </span>
           <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => void skip()}>
-            {busy ? "Removing…" : over ? "Remove it" : "Skip it"}
+            {busy ? "Removing…" : started ? "Remove it" : "Skip it"}
           </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode("idle")}>
             Keep

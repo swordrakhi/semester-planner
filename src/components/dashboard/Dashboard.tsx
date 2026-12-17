@@ -219,7 +219,7 @@ export function Dashboard() {
           />
         </div>
         <div className="space-y-5">
-          <TutoringCard events={data.events} now={now} timeZone={timeZone} />
+          <TutoringCard events={data.events} now={now} timeZone={timeZone} onChanged={() => void load()} />
           <NeedsPlan items={needsPlan} plannedCount={plannedUpcoming} timeZone={timeZone} today={today} planning={planning} onPlan={(i) => void plan(i)} />
           <QuickAdd courses={courseNames} prefs={data.prefs} onAdded={added} />
           <CourseList courses={data.courses} busy={courseBusy} onRecolor={(c, id) => void recolor(c, id)} onRemove={(c) => void removeCourse(c)} />

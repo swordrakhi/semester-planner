@@ -74,8 +74,8 @@ export function StudentCard({
           </dd>
         </div>
         <div className="flex gap-2">
-          <dt className="w-20 flex-none text-ink-2">Logged</dt>
-          <dd>{student.loggedCount} in the last 3 weeks</dd>
+          <dt className="w-20 flex-none text-ink-2">Completed</dt>
+          <dd>{student.completedCount} in the last 3 weeks</dd>
         </div>
         {student.parentEmail && (
           <div className="flex gap-2">

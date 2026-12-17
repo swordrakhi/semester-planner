@@ -5,6 +5,7 @@ import { googleReason, googleStatus } from "@/lib/http";
 import type { Session } from "@/lib/session";
 import type { Interval } from "@/lib/study/slots";
 import { isValidTimeZone } from "@/lib/time";
+import { sessionCompleted } from "@/lib/tutoring/schedule";
 import { type AppEvent, type EventKind, isDeadlineKind, isMeetingKind } from "@/lib/types";
 
 export type Cal = calendar_v3.Calendar;
@@ -229,7 +230,9 @@ export function normalizeEvent(e: GEvent): AppEvent | null {
     studyFor: props.studyFor ?? null,
     location: e.location ?? null,
     htmlLink: e.htmlLink ?? null,
-    ...(kind === "tutoring" ? { student: props.student ?? null, logged: props.logged ? Number(props.logged) : null } : {}),
+    ...(kind === "tutoring"
+      ? { student: props.student ?? null, logged: props.logged ? Number(props.logged) : null, completed: sessionCompleted(props) }
+      : {}),
   };
 }
 

@@ -5,7 +5,7 @@ import { DAY, dateKeyOf, localParts } from "@/lib/time";
 import type { SessionView, StudentView, TutoringOverview } from "@/lib/tutoring/api-types";
 import { tutoringContext } from "@/lib/tutoring/context";
 import { readRoster, sheetUrl } from "@/lib/tutoring/roster";
-import { slotFromSeries, slotLabel, untilFromSeries } from "@/lib/tutoring/schedule";
+import { sessionCompleted, slotFromSeries, slotLabel, untilFromSeries } from "@/lib/tutoring/schedule";
 
 export const maxDuration = 60;
 
@@ -41,6 +41,7 @@ export const GET = route(async () => {
         start: e.start!.dateTime!,
         end: e.end!.dateTime!,
         logged: props.logged ? Number(props.logged) : null,
+        completed: sessionCompleted(props),
         recurring: Boolean(e.recurringEventId),
         location: e.location ?? null,
         htmlLink: e.htmlLink ?? null,
@@ -62,7 +63,7 @@ export const GET = route(async () => {
       slotLabel: slot ? slotLabel(slot) : null,
       until: master ? untilFromSeries(master.recurrence) : null,
       nextSession: next?.start ?? null,
-      loggedCount: mine.filter((x) => x.logged !== null).length,
+      completedCount: mine.filter((x) => x.completed).length,
     };
   });
 

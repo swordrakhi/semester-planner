@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dailyMinutes, sessionFlags } from "./checks";
 import { emailBody, emailSubject, mailtoLink, recipients } from "./email";
-import { endRecurrence, firstOccurrence, oneOffEvent, slotFromSeries, slotLabel, untilFromSeries, weeklySeriesEvent } from "./schedule";
+import { endRecurrence, firstOccurrence, oneOffEvent, sessionCompleted, slotFromSeries, slotLabel, untilFromSeries, weeklySeriesEvent } from "./schedule";
 import type { SessionLog, Student } from "./schema";
 import {
   buildRow,
@@ -264,5 +264,16 @@ describe("tutoring schedule", () => {
     expect(endRecurrence(["RRULE:FREQ=WEEKLY;BYDAY=TU"], "2027-02-01", "UTC")).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20270201T235959Z"]);
     expect(slotLabel({ days: ["TH", "TU"], start: "18:30" })).toBe("Tue & Thu at 6:30 PM");
     expect(oneOffEvent(student, "2027-01-15", "23:30", 60, "UTC").end).toEqual({ dateTime: "2027-01-16T00:30:00", timeZone: "UTC" });
+  });
+});
+
+describe("sessionCompleted", () => {
+  it("counts a logged session or one marked complete, and undoing it", () => {
+    expect(sessionCompleted({ kind: "tutoring", student: "a1" })).toBe(false);
+    expect(sessionCompleted({ kind: "tutoring", student: "a1", logged: "4", logRow: "6" })).toBe(true);
+    expect(sessionCompleted({ kind: "tutoring", student: "a1", done: "1" })).toBe(true);
+    expect(sessionCompleted({ kind: "tutoring", student: "a1", done: "0" })).toBe(false);
+    // Logged stays done even if a mark-complete is undone.
+    expect(sessionCompleted({ kind: "tutoring", student: "a1", logged: "4", done: "0" })).toBe(true);
   });
 });
